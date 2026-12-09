@@ -1701,12 +1701,21 @@ sub wait_for_cluster {
                 record_soft_failure('bsc#1233026 - Error occurred, see previous output: Proceeding despite failure.');
                 return;
             }
-            # Call cleanup_resource if $hanasr_ready or $crm_ok is false
-            if (!$hanasr_ready || !$crm_ok) {
+
+            # Workaround for jsc#TEAM-10642 (Azure only)
+            # Match jsc#TEAM-10642 signature
+            my ($failed_section) = $crm_output =~ /^\s*Failed Resource Actions:\s*\n(.*?)(?=\n\S|\z)/ms;
+            my $has_azure_fail_signature = is_azure()
+              && defined($failed_section)
+              && ($failed_section =~ /rsc_(?:SAPHanaCtl|socat|azure-events)/);
+
+            if ($has_azure_fail_signature) {
                 record_soft_failure("jsc#TEAM-10642 SAPHanaSR-ScaleUp-PerfOpt failed in 'Cluster is not ready after specified retries'");
                 $self->cleanup_resource();
                 $crm_output = $self->run_cmd(cmd => $crm_mon_cmd, quiet => 1);
-                return if (check_crm_output(input => $crm_output));
+                $hanasr_ready = check_hana_topology(input => $self->get_hana_topology(), node_state_match => $args{online_string});
+                $crm_ok = check_crm_output(input => $crm_output);
+                return if ($hanasr_ready && $crm_ok);
             }
             die('Cluster is not ready after specified retries.');
         }
