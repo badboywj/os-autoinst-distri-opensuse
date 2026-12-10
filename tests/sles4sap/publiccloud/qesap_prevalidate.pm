@@ -107,7 +107,13 @@ sub run {
         $self->{my_instance} = $instance;
         last if ($instance->{instance_id} =~ m/vmhana/);
     }
-    $self->wait_for_cluster(wait_time => 60, max_retries => 10, online_string => $online_string);
+    if (publiccloud::utils::is_azure() && get_var('HACK_TRIGGER_10642')) {
+        record_info('HACK 10642', 'Triggering artificial failure on rsc_socat for workaround verification');
+	my $target_node = $self->{my_instance}->{instance_id};
+	$self->run_cmd(cmd => "crm_resource --resource rsc_socat_HA0_HDB00 -N $target_node --fail");
+        $self->wait_for_cluster(wait_time => 60, max_retries => 10, online_string => $online_string);
+        return;
+    }
 
     record_info(
         'Instances:', "Detected HANA instances:
